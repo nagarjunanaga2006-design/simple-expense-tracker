@@ -1,0 +1,413 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Expense Tracker</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:16px;
+ font-family:Arial,sans-serif;
+ background:#f3f6fc;color:#202b40
+}
+.container{max-width:700px;margin:auto}
+header{text-align:center;padding:12px}
+header h1{color:#1554b5;margin-bottom:5px}
+header p{color:#788398}
+
+.balance{
+ background:linear-gradient(135deg,#164eaa,#3779e8);
+ color:white;padding:25px;border-radius:18px;
+ text-align:center;margin:20px 0;
+}
+.balance h2{font-size:32px;margin:10px}
+
+.cards{
+ display:grid;grid-template-columns:1fr 1fr;gap:12px
+}
+.card{
+ background:white;padding:18px 12px;
+ border-radius:14px;box-shadow:0 3px 12px #dfe5ef;
+}
+.card p{color:#788398;margin:0}
+.card h3{margin-bottom:0;font-size:21px}
+.green{color:#07965d}
+.red{color:#e04444}
+
+.section{
+ background:white;padding:20px;
+ border-radius:15px;margin-top:18px;
+ box-shadow:0 3px 12px #e2e7f0;
+}
+.section h3{margin-top:0}
+
+input,select{
+ width:100%;padding:13px;margin:8px 0;
+ border:1px solid #dce1e9;border-radius:9px;
+ font-size:15px;background:white
+}
+button{
+ border:0;border-radius:9px;padding:12px;
+ font-size:15px;cursor:pointer
+}
+.primary{
+ width:100%;background:#1554b5;
+ color:white;margin-top:10px
+}
+.download{background:#07965d;color:white}
+.filter{margin-bottom:12px}
+
+.transaction{
+ display:flex;justify-content:space-between;
+ align-items:center;gap:8px;
+ padding:14px 0;border-bottom:1px solid #eee
+}
+.transaction small{
+ display:block;color:#788398;margin-top:5px
+}
+.delete{
+ background:#ffeded;color:#d33;
+ padding:8px 10px;font-size:13px
+}
+.amount{font-weight:bold;white-space:nowrap}
+.empty{text-align:center;color:#8993a4;padding:15px}
+
+.chart{
+ width:180px;height:180px;border-radius:50%;
+ margin:15px auto;
+ background:#e7ebf1;
+}
+.legend{font-size:14px;line-height:2}
+.legend span{display:inline-block;width:11px;height:11px;
+ border-radius:3px;margin-right:7px}
+footer{text-align:center;color:#8993a4;
+ padding:25px;font-size:13px}
+
+@media(max-width:380px){
+ body{padding:10px}
+ .section{padding:15px}
+ .balance h2{font-size:27px}
+ .transaction{font-size:13px}
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+<h1>💰 Smart Expense Tracker</h1>
+<p>Track your money. Manage your future.</p>
+</header>
+
+<div class="balance">
+<p>Total Available Balance</p>
+<h2 id="balance">₹0.00</h2>
+<p>Income - Expenses</p>
+</div>
+
+<div class="cards">
+<div class="card">
+<p>💚 Total Income</p>
+<h3 class="green" id="income">₹0.00</h3>
+</div>
+<div class="card">
+<p>❤️ Total Expenses</p>
+<h3 class="red" id="expense">₹0.00</h3>
+</div>
+</div>
+
+<div class="section">
+<h3>📅 Monthly Summary</h3>
+<input type="month" id="month" onchange="updateDashboard()">
+<div class="cards">
+<div class="card">
+<p>Monthly Income</p>
+<h3 class="green" id="monthlyIncome">₹0</h3>
+</div>
+<div class="card">
+<p>Monthly Expenses</p>
+<h3 class="red" id="monthlyExpense">₹0</h3>
+</div>
+</div>
+</div>
+
+<div class="section">
+<h3>➕ Add New Transaction</h3>
+
+<input id="name" type="text" placeholder="Transaction name">
+<input id="amount" type="number" placeholder="Amount (₹)" min="0.01" step="0.01">
+
+<select id="type">
+<option value="income">Income</option>
+<option value="expense">Expense</option>
+</select>
+
+<select id="category">
+<option value="Salary">Salary</option>
+<option value="Food">Food</option>
+<option value="Travel">Travel</option>
+<option value="Shopping">Shopping</option>
+<option value="Education">Education</option>
+<option value="Bills">Bills</option>
+<option value="Other">Other</option>
+</select>
+
+<input id="date" type="date">
+
+<button class="primary" onclick="addTransaction()">
++ Add Transaction
+</button>
+</div>
+
+<div class="section">
+<h3>📊 Expense Category Chart</h3>
+<div class="chart" id="chart"></div>
+<div class="legend" id="legend"></div>
+</div>
+
+<div class="section">
+<h3>📋 Transaction History</h3>
+
+<select class="filter" id="filter" onchange="showHistory()">
+<option value="all">All Transactions</option>
+<option value="income">Income Only</option>
+<option value="expense">Expenses Only</option>
+</select>
+
+<div id="history"></div>
+
+<button class="primary download" onclick="downloadCSV()">
+⬇ Download Expense Report
+</button>
+</div>
+
+<footer>
+Smart Expense Tracker | HTML | CSS | JavaScript
+<br><br>
+Developed as a Full Stack Web Development Project
+</footer>
+
+</div>
+
+<script>
+let transactions=[];
+
+try{
+ transactions=JSON.parse(
+ localStorage.getItem("transactions")
+ )||[];
+ if(!Array.isArray(transactions)) transactions=[];
+}catch(e){transactions=[];}
+
+function localDate(){
+ let d=new Date();
+ let y=d.getFullYear();
+ let m=String(d.getMonth()+1).padStart(2,"0");
+ let day=String(d.getDate()).padStart(2,"0");
+ return y+"-"+m+"-"+day;
+}
+
+document.getElementById("date").value=localDate();
+document.getElementById("month").value=localDate().slice(0,7);
+
+function money(n){
+ return "₹"+n.toLocaleString("en-IN",{
+ minimumFractionDigits:2,
+ maximumFractionDigits:2
+ });
+}
+
+function saveData(){
+ localStorage.setItem(
+ "transactions",JSON.stringify(transactions)
+ );
+}
+
+function addTransaction(){
+ let name=document.getElementById("name").value.trim();
+ let amount=Number(document.getElementById("amount").value);
+ let type=document.getElementById("type").value;
+ let category=document.getElementById("category").value;
+ let date=document.getElementById("date").value;
+
+ if(!name||!Number.isFinite(amount)||amount<=0||!date){
+ alert("Please enter valid details!");
+ return;
+ }
+
+ transactions.push({
+ id:Date.now(),
+ name,amount,type,category,date
+ });
+
+ saveData();
+ updateDashboard();
+
+ document.getElementById("name").value="";
+ document.getElementById("amount").value="";
+}
+
+function updateDashboard(){
+ let income=0,expense=0;
+ let mi=0,me=0;
+
+ let month=document.getElementById("month").value;
+
+ transactions.forEach(t=>{
+ if(t.type==="income") income+=t.amount;
+ else expense+=t.amount;
+
+ if(t.date.startsWith(month)){
+ if(t.type==="income") mi+=t.amount;
+ else me+=t.amount;
+ }
+ });
+
+ document.getElementById("income").textContent=money(income);
+ document.getElementById("expense").textContent=money(expense);
+ document.getElementById("balance").textContent=money(income-expense);
+
+ document.getElementById("monthlyIncome").textContent=money(mi);
+ document.getElementById("monthlyExpense").textContent=money(me);
+
+ showHistory();
+ drawChart();
+}
+
+function showHistory(){
+ let box=document.getElementById("history");
+ let filter=document.getElementById("filter").value;
+ box.innerHTML="";
+
+ let list=transactions.filter(t=>
+ filter==="all"||t.type===filter
+ );
+
+ list.sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+
+ if(list.length===0){
+ box.innerHTML='<p class="empty">No transactions found</p>';
+ return;
+ }
+
+ list.forEach(t=>{
+ let row=document.createElement("div");
+ row.className="transaction";
+
+ let left=document.createElement("div");
+ let title=document.createElement("strong");
+ title.textContent=t.name;
+
+ let info=document.createElement("small");
+ info.textContent=t.category+" • "+t.date;
+
+ left.append(title,info);
+
+ let right=document.createElement("div");
+ right.style.textAlign="right";
+
+ let amount=document.createElement("div");
+ amount.className="amount "+(t.type==="income"?"green":"red");
+ amount.textContent=(t.type==="income"?"+":"-")+money(t.amount);
+
+ let del=document.createElement("button");
+ del.className="delete";
+ del.textContent="Delete";
+ del.onclick=()=>deleteTransaction(t.id);
+
+ right.append(amount,del);
+ row.append(left,right);
+ box.appendChild(row);
+ });
+}
+
+function deleteTransaction(id){
+ if(!confirm("Delete this transaction?"))return;
+ transactions=transactions.filter(t=>t.id!==id);
+ saveData();
+ updateDashboard();
+}
+
+function drawChart(){
+ let totals={};
+ transactions.forEach(t=>{
+ if(t.type==="expense"){
+ totals[t.category]=(totals[t.category]||0)+t.amount;
+ }
+ });
+
+ let entries=Object.entries(totals);
+ let total=entries.reduce((s,e)=>s+e[1],0);
+ let chart=document.getElementById("chart");
+ let legend=document.getElementById("legend");
+
+ legend.innerHTML="";
+
+ if(total===0){
+ chart.style.background="#e7ebf1";
+ legend.textContent="No expense data available";
+ return;
+ }
+
+ let colors=["#2463eb","#13a36f","#f5a623",
+ "#e44c64","#8b5cf6","#14b8a6","#64748b"];
+
+ let current=0;
+ let parts=[];
+
+ entries.forEach(([category,value],i)=>{
+ let end=current+(value/total*360);
+ parts.push(colors[i%colors.length]+" "+current+"deg "+end+"deg");
+ current=end;
+
+ let line=document.createElement("div");
+ let square=document.createElement("span");
+ square.style.background=colors[i%colors.length];
+ line.appendChild(square);
+ line.appendChild(document.createTextNode(
+ category+": "+money(value)
+ ));
+ legend.appendChild(line);
+ });
+
+ chart.style.background=
+ "conic-gradient("+parts.join(",")+")";
+}
+
+function downloadCSV(){
+ if(transactions.length===0){
+ alert("No transactions to download!");
+ return;
+ }
+
+ let rows=[
+ ["Name","Amount","Type","Category","Date"],
+ ...transactions.map(t=>[
+ t.name,t.amount,t.type,t.category,t.date
+ ])
+ ];
+
+ let csv=rows.map(row=>
+ row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")
+ ).join("\r\n");
+
+ let blob=new Blob(["\uFEFF"+csv],{
+ type:"text/csv;charset=utf-8;"
+ });
+
+ let url=URL.createObjectURL(blob);
+ let link=document.createElement("a");
+ link.href=url;
+ link.download="expense-report.csv";
+ link.click();
+ URL.revokeObjectURL(url);
+}
+
+updateDashboard();
+</script>
+</body>
+</html>
